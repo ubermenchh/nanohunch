@@ -9,9 +9,9 @@ from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
+import wandb
 from mlx.utils import tree_flatten
 
-import wandb
 from data import encode, load_items
 from eval import collect, ece, fit_temperature, item_stats, pool
 from model import add_lora, answer_logits, load_model

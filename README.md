@@ -4,7 +4,64 @@
 
 Calibrated decision probabilities from a 4B language model with a LoRA adapter.
 
-## Overview
+## v2 Update (`Qwen3.5-4B` + `DecisionBank-260k`)
+
+**v2 jumps OpenDecisions Capability from `57.1` -> `77.1` (+20.0 points) in a single forward pass (`0` generated tokens), without ever tuning on OpenDecisions.**
+
+### Official OpenDecisions Results (2,352 items, zero OD tuning)
+
+| Model / Track | Mode (`think %`) | Capability | Intelligence | Calibration | choice | noul | score | Calibration TVD |
+|---|---|---|---|---|---|---|---|---|
+| **v1 (`Qwen3-4B-Instruct`, 4k decider, 4 seeds)** | Single-pass (`0%`) | `57.1` | — | — | — | — | — | — |
+| `Jeff-1.1-Qwen-4B` (reference) | Single-pass (`0%`) | `66.7` | `54.1` | `79.2` | — | — | — | — |
+| `Wald-4B v2.0` (reference) | Auto `0.7` thinking | `77.1` | — | — | — | — | — | — |
+| **v2 Track 1 (`p4_soup`, `Qwen3.5-4B` + 80k DecisionBank + robustness)** | **Single-pass (`0%`)** | **`77.1`** | `66.8` | **`87.3`** | `82.4%` (`76.8` / `79.6`) | `87.2%` (`72.6` / `93.4`) | `73.3%` (`51.0` / `89.0`) | **`0.057`** |
+| **v2 Track 1.5 (`p5_think`, single-pass)** | Single-pass (`0%`) | `76.9` | `67.0` | `86.8` | `82.1%` (`76.2` / `77.0`) | `87.4%` (`72.7` / `94.1`) | `73.5%` (`52.0` / `89.5`) | **`0.057`** |
+| **v2 Track 2 (`p5_think`, `tau=0.60`, `T_think=3.91`)** | Conditional CoT (`18.7%`) | `76.5` | **`67.5`** | `85.5` | `81.7%` (`76.1` / `73.2`) | **`88.6%`** (`74.3` / `93.3`) | **`73.6%`** (`52.1` / `90.2`) | `0.077` |
+
+### What Actually Moved the Needle (`dev_eval_2k.jsonl`, 2,000 disjoint held-out items)
+
+| Phase / Experiment | Raw Cap (Int / Cal) | Temp-CV Cap | Score nRPS | Hard Err | Flip Rate | Verdict |
+|---|---|---|---|---|---|---|
+| **P1:** `Qwen3-4B-Instruct-2507` (zero-shot, raw `" "`) | `46.8` (`47.6` / `46.0`) | `55.9` | `0.122` | `51.2%` | `17.0%` | Baseline |
+| **P1:** `Qwen3.5-4B-Base` (zero-shot, raw `" "`) | `58.4` (`42.2` / `74.6`) | `57.2` | `0.116` | `49.0%` | `23.5%` | +1.3 CV over Qwen3 |
+| **P1:** `Qwen3.5-4B` (zero-shot, chat, `prefix=""`, causal) | `63.7` (`56.9` / `70.5`) | `65.1` | `0.090` | `43.9%` | `16.3%` | **Worked (+9.2 CV)** |
+| **P1:** `Qwen3.5-4B` (zero-shot, chat, `prefix=""`, bidirectional full-attn) | `63.9` (`59.5` / `68.3`) | `66.9` | `0.079` | `41.8%` | `15.5%` | **Worked (+1.7 CV, better `score`)** |
+| **P2 (10k):** `DecisionBank-260k`, causal, `rps=0.25` | `75.0` (`67.2` / `82.8`) | `73.9` | `0.056` | `35.4%` | `6.8%` | +8.8 from DecisionBank |
+| **P2 (10k):** `DecisionBank-260k`, bidir full-attn, `rps=0.00` | `75.7` (`69.5` / `81.9`) | `74.3` | `0.052` | `33.3%` | `4.3%` | Bidir wins +0.7 raw |
+| **P2 (10k):** `DecisionBank-260k`, bidir full-attn, `rps=0.25` | `76.5` (`69.4` / `83.5`) | `75.5` | `0.052` | `34.4%` | `5.8%` | **Best 10k recipe** |
+| **P3 (20k):** LoRA-only (`r=32, alpha=64`) | `77.9` (`71.8` / `83.9`) | `77.3` | `0.054` | `32.7%` | `5.3%` | Scaling gain |
+| **P3 (20k):** LoRA + zero-init `DecisionHead` | `77.8` (`72.0` / `83.6`) | `76.4` | `0.053` | `32.8%` | `6.0%` | **Dropped** (-1.0 CV) |
+| **P3 (20k):** LoRA + paired-order consistency KL (`0.1`) | `78.3` (`70.8` / `85.8`) | `76.6` | `0.053` | `32.8%` | `4.5%` | Best raw Cal/flip, +43% compute |
+| **P4 (80k + robustness):** `p4_soup` (2 disjoint branches from 20k) | **`79.3`** (`73.1` / `85.5`) | `77.7` | **`0.050`** | `31.1%` | `5.0%` | **Track 1 Winner (77.1 OD)** |
+| **P5 (90k + CoT SFT):** `p5_think` (single-pass) | **`79.5`** (`73.4` / `85.6`) | `78.0` | **`0.050`** | **`29.9%`** | `6.3%` | Joint SFT retains single-pass |
+| **P5 (Track 2):** `p5_think` (`tau=0.60`, `13.3%` thinking, `T_think=3.91`) | `78.8` (`73.0` / `84.6`) | — | `0.054` | `31.6%` | — | **+0.7 Int on OD (`67.5`), lower Cal** |
+
+### Serving (`POST /v1/systemone`) & Published Weights
+
+- **Weights on Hugging Face:** [huggingface.co/ubermenchh/nanohunch-decider-4b](https://huggingface.co/ubermenchh/nanohunch-decider-4b)
+  - Root (`adapter.npz`, `config.json`, `adapter_model.safetensors`, `adapter_config.json`): Track 1 champion (`p4_soup`, **77.1** OD Capability, single-pass)
+  - `think/` (`think/adapter.npz`, `think/config.json`, `think/adapter_model.safetensors`, `think/adapter_config.json`): Track 2 conditional-thinking adapter (`p5_think`, **67.5** Int / **76.5** Cap at `tau=0.60`)
+
+```bash
+# Quickstart: downloads Qwen/Qwen3.5-4B + Track 1 adapter from Hugging Face
+uv sync
+uv run python ask.py
+
+# Start FastAPI server compatible with /v1/systemone (Track 1 single-pass by default; pass think_tau per request or config for Track 2)
+NANOHUNCH_ADAPTER=runs/adapter_v2_track1.npz uv run uvicorn serve:app --port 8000
+
+# Reproduce cloud training / eval / PEFT->MLX conversion
+modal run modal_v2.py --action prepare_data
+modal run modal_v2.py --action phase4_train
+modal run modal_v2.py --action soup --runs p4_branch_s1,p4_branch_s2 --out-run p4_soup
+modal run modal_v2.py --action download_run --run-name p4_soup
+uv run python to_peft.py --from-peft runs/p4_soup runs/adapter_v2_track1.npz
+```
+
+---
+
+## v1 Overview (Historical Baseline)
 
 nanohunch takes a text state and one typed question (choice, yes/no, or score) and returns a probability for each answer. The
 probabilities are the softmax of the model's logits for the answer labels at the last token, so each question needs one forward pass and

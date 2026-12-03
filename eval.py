@@ -2,6 +2,9 @@ import numpy as np
 
 from data import Item, shuffled
 
+DEFAULT_TEMP_GRID = np.geomspace(0.1, 10, 200)
+
+
 def default_perms(n: int) -> list[tuple[int, ...]]:
     perms = [tuple(range(n)), tuple(reversed(range(n))), tuple((i + 1) % n for i in range(n))]
     return list(dict.fromkeys(perms))
@@ -45,7 +48,7 @@ def collect(logits_fn, items: list[Item], perms_fn=default_perms) -> list:
         cases.append((perms, [np.array(logits_fn(shuffled(item, p))) for p in perms], item.gold))
     return cases
 
-def fit_temperature(cases, grid=np.geomspace(0.1, 10, 200)) -> float:
+def fit_temperature(cases, grid=DEFAULT_TEMP_GRID) -> float:
     # pick the T with the lowest average loss: minus the log probability of the gold option
     nll = [np.mean([-np.log(max(pool(p, z, t)[g], 1e-12)) for p, z, g in cases]) for t in grid]
     best = int(np.argmin(nll))

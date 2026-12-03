@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import mlx.core as mx
-import numpy as np
 
 from data import encode, from_jev
 from eval import collect, fit_temperature
